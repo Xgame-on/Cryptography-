@@ -1,0 +1,107 @@
+import hashlib
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.exceptions import InvalidSignature
+import os
+
+PRIVATE_KEY = None
+PUBLIC_KEY = None
+VEHICLE_REGISTRY = {}
+
+def sha256_hashing():
+    print("\n--- SHA-256 Hashing ---")
+    message = input("Enter the text message to hash: ")
+
+    message_bytes = message.encode('utf-8')
+    hash_object = hashlib.sha256(message_bytes)
+    hex_digest = hash_object.hexdigest()
+
+    print(f"\nOriginal Message: {message}")
+    print(f"SHA-256 Hash: {hex_digest}")
+
+def generate_key_pair():
+    global PRIVATE_KEY, PUBLIC_KEY
+    PRIVATE_KEY = rsa.generate_private_key(
+        public_exponent=65537,
+        key_size=2048
+    )
+    PUBLIC_KEY = PRIVATE_KEY.public_key()
+    print("RSA Public-Private Key Pair Generated Successfully.")
+    
+    pem = PUBLIC_KEY.public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    print("\n--- Public Key ---")
+    print(pem.decode().strip())
+    print("--------------------")
+
+def sign_message(message_bytes):
+    if PRIVATE_KEY is None:
+        print("Error: No key pair generated. Please run step 1 first.")
+        return None
+
+    signature = PRIVATE_KEY.sign(
+        message_bytes,
+        padding.PSS(
+            mgf=padding.MGF1(hashes.SHA256()),
+            salt_length=padding.PSS.MAX_LENGTH
+        ),
+        hashes.SHA256()
+    )
+    print("\nMessage Signed Successfully.")
+    return signature
+
+def verify_signature(message_bytes, signature):
+    if PUBLIC_KEY is None:
+        print("Error: No key pair generated.")
+        return False
+
+    try:
+        PUBLIC_KEY.verify(
+            signature,
+            message_bytes,
+            padding.PSS(
+                mgf=padding.MGF1(hashes.SHA256()),
+                salt_length=padding.PSS.MAX_LENGTH
+            ),
+            hashes.SHA256()
+        )
+        print("\n✅ Verification Successful: The signature is VALID.")
+        return True
+    except InvalidSignature:
+        print("\n❌ Verification Failed: The signature is INVALID.")
+        return False
+    except Exception as e:
+        print(f"An error occurred during verification: {e}")
+        return False
+
+def digital_signature_process():
+    print("\n--- Digital Signature Process ---")
+    
+    generate_key_pair()
+
+    message = input("\nEnter the message you want to sign: ")
+    message_bytes = message.encode('utf-8')
+
+    signature = sign_message(message_bytes)
+    
+    if signature is None:
+        return
+
+    print(f"\nGenerated Signature (first 60 hex characters): {signature.hex()[:60]}...")
+    
+    print("\n--- Verification Check (Original Message) ---")
+    verify_signature(message_bytes, signature)
+
+    print("\n--- Verification Check (Tampered Message Test) ---")
+    tampered_message = message + " (TAMPERED)"
+    tampered_bytes = tampered_message.encode('utf-8')
+    print("Attempting to verify the signature with a tampered message...")
+    verify_signature(tampered_bytes, signature)
+
+def store_vehicle():
+    print("\n--- Register New Vehicle ---")
+    number_plate = input("Enter Number Plate:
